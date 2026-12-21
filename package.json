@@ -1,17 +1,15 @@
 {
-  "name": "fadehost-telegram-starter-bot",
+  "name": "sunlog-telegram-monitor",
   "version": "1.0.0",
-  "description": "A Telegram bot starter: commands, an inline button, an echo, polling or webhook mode. Hosted by FadeHost.",
+  "private": true,
   "type": "module",
-  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node index.js"
   },
-  "engines": {
-    "node": ">=20"
-  },
   "dependencies": {
-    "grammy": "^1.30.0"
-  },
-  "license": "MIT"
+    "sql.js": "1.13.0"
+  }
 }
