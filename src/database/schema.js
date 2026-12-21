@@ -39,4 +39,29 @@ CREATE TABLE IF NOT EXISTS activity (
 
 CREATE INDEX IF NOT EXISTS idx_activity_created
 ON activity(created_at);
+
+CREATE TABLE IF NOT EXISTS xp_players (
+    player_name TEXT PRIMARY KEY COLLATE NOCASE,
+    steam_id TEXT,
+    character_id TEXT,
+    first_seen_ts INTEGER NOT NULL,
+    last_seen_ts INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS xp_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_channel TEXT NOT NULL,
+    source_log_id TEXT NOT NULL,
+    player_name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    reason TEXT,
+    tehran_date TEXT NOT NULL,
+    tehran_time TEXT NOT NULL,
+    event_ts INTEGER NOT NULL,
+    UNIQUE(source_channel, source_log_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_xp_entries_event_ts
+ON xp_entries(event_ts);
 `;

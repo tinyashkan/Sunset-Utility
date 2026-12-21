@@ -6,6 +6,7 @@ import { initializeBot } from "./src/services/initialization.js";
 import { startLogMonitor } from "./src/services/logMonitor.js";
 import { startCommands } from "./src/telegram/commands.js";
 import { sendApiUsageReport } from "./src/services/apiUsageReport.js";
+import { sendXpReport } from "./src/services/xpReport.js";
 
 async function main() {
     console.log("================================");
@@ -39,6 +40,13 @@ async function main() {
     console.log(`[MONITOR] Polling every ${config.pollInterval / 1000} seconds.`);
 
     // Both services run continuously. Promise.all rejects if either service exits.
+    const onXpReport = () => sendXpReport({
+        db,
+        telegram,
+        chatId: config.telegramChatId,
+        announcementTopicId: config.announcementTopicId
+    });
+
     await Promise.all([
         startLogMonitor({
             db,
@@ -52,9 +60,16 @@ async function main() {
                 telegram,
                 chatId: config.telegramChatId,
                 announcementTopicId: config.announcementTopicId
-            })
+            }),
+            onXpReport
         }),
-        startCommands({ db, telegram })
+        startCommands({
+            db,
+            telegram,
+            chatId: config.telegramChatId,
+            announcementTopicId: config.announcementTopicId,
+            onXpReport
+        })
     ]);
 }
 

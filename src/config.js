@@ -1,3 +1,5 @@
+import 'dotenv/config';
+
 function required(name) {
     const value = process.env[name];
 
@@ -29,7 +31,8 @@ if (!Number.isFinite(pollInterval) || pollInterval < 60000) {
 export const config = {
     telegramToken: required("TELEGRAM_BOT_TOKEN"),
     telegramChatId,
+    announcementTopicId,
     sunlogKey: required("SUNLOG_KEY"),
     pollInterval,
-    databasePath: process.env.DATABASE_PATH || "/data/sunlog-bot/bot.sqlite"
+    databasePath: process.env.DATABASE_PATH || "./data/bot.sqlite"
 };

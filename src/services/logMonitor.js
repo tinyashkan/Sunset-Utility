@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { getNewLogs } from "../sunlog/channels.js";
 import { formatLog } from "./logFormatter.js";
+import { recordXpLog } from "./xpTracker.js";
 
 function compareIds(a, b) {
     const left = String(a);
@@ -95,6 +96,11 @@ export async function pollOnce({ db, sunlog, telegram, chatId }) {
 
     for (const item of collected) {
         const { channel, log } = item;
+
+        if (/token\s*xp|xp/i.test(channel.channel + " " + channel.label)) {
+            recordXpLog(db, channel.channel, log);
+        }
+
         const status = db.getLogStatus(channel.channel, log.id);
 
         if (status === "sent") {
@@ -141,7 +147,8 @@ export async function startLogMonitor({
     telegram,
     chatId,
     interval,
-    onPollComplete
+    onPollComplete,
+    onXpReport
 }) {
     console.log("[MONITOR] Service started.");
 
@@ -161,6 +168,22 @@ export async function startLogMonitor({
             } catch (error) {
                 console.error(`[REPORT] API usage report failed: ${error.message}`);
                 db.addActivity("api_usage_report_error", error.message);
+            }
+        }
+
+        // Send one automatic XP report per elapsed hour. Persist the timestamp
+        // so restarts do not immediately send duplicate scheduled reports.
+        const lastXpReport = Number(db.getSetting("xp_last_hourly_report_at") || 0);
+        const now = Math.floor(Date.now() / 1000);
+        if (!lastXpReport) {
+            db.setSetting("xp_last_hourly_report_at", now);
+        } else if (now - lastXpReport >= 3600) {
+            try {
+                await onXpReport?.();
+                db.setSetting("xp_last_hourly_report_at", now);
+            } catch (error) {
+                console.error(`[XP REPORT] Scheduled report failed: ${error.message}`);
+                db.addActivity("xp_report_error", error.message);
             }
         }
 

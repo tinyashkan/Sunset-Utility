@@ -10,6 +10,7 @@
     "start": "node index.js"
   },
   "dependencies": {
+    "dotenv": "^18.0.10",
     "sql.js": "1.13.0"
   }
 }

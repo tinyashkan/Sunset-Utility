@@ -178,6 +178,56 @@ export async function initializeDatabase() {
             `, [event, details, Math.floor(Date.now() / 1000)]);
         },
 
+        recordXpEntry(entry) {
+            const existing = queryOne(`
+                SELECT id FROM xp_entries
+                WHERE source_channel = ? AND source_log_id = ?
+            `, [entry.channel, String(entry.logId)]);
+
+            if (existing) return false;
+
+            execute(`
+                INSERT INTO xp_players (
+                    player_name, steam_id, character_id, first_seen_ts, last_seen_ts
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(player_name) DO UPDATE SET
+                    steam_id = excluded.steam_id,
+                    character_id = excluded.character_id,
+                    last_seen_ts = excluded.last_seen_ts
+            `, [
+                entry.playerName, entry.steamId, entry.characterId,
+                entry.eventTs, entry.eventTs
+            ]);
+
+            execute(`
+                INSERT OR IGNORE INTO xp_entries (
+                    source_channel, source_log_id, player_name, amount,
+                    event_type, reason, tehran_date, tehran_time, event_ts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `, [
+                entry.channel, String(entry.logId), entry.playerName,
+                entry.amount, entry.eventType, entry.reason,
+                entry.tehranDate, entry.tehranTime, entry.eventTs
+            ]);
+            return true;
+        },
+
+        getXpReportRows(sinceTs) {
+            return queryAll(`
+                SELECT event_type, player_name,
+                       SUM(amount) AS total_amount,
+                       COUNT(*) AS entries
+                FROM xp_entries
+                WHERE event_ts >= ?
+                GROUP BY event_type, player_name
+                ORDER BY event_type, total_amount DESC, player_name
+            `, [sinceTs]);
+        },
+
+        getXpPlayerCount() {
+            return queryOne("SELECT COUNT(*) AS count FROM xp_players")?.count ?? 0;
+        },
+
         getStats() {
             return queryOne(`
                 SELECT

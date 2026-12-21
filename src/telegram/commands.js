@@ -1,7 +1,9 @@
 
 import { setTimeout as sleep } from "node:timers/promises";
 
-export async function startCommands({ db, telegram }) {
+export async function startCommands({
+    db, telegram, chatId: configuredChatId, announcementTopicId, onXpReport
+}) {
     let offset = 0;
 
     console.log("[COMMANDS] Listener started.");
@@ -32,7 +34,8 @@ export async function startCommands({ db, telegram }) {
                                 "/start - Start the bot",
                                 "/help - Show commands",
                                 "/id - Show this chat ID",
-                                "/status - Show monitoring status"
+                                "/status - Show monitoring status",
+                                "/xpreport - Send the last-hour XP/items report to Announcements"
                             ].join("\n"),
                             threadId
                         );
@@ -47,6 +50,16 @@ export async function startCommands({ db, telegram }) {
                             threadId
                         );
 
+                    } else if (command === "/xpreport" || command === "/xp") {
+                        if (typeof onXpReport === "function") {
+                            await onXpReport();
+                            await telegram.sendMessage(
+                                chatId,
+                                "✅ XP report sent to the Announcements topic.",
+                                threadId
+                            );
+                        }
+
                     } else if (command === "/status") {
                         const stats = db.getStats();
 
@@ -58,7 +71,8 @@ export async function startCommands({ db, telegram }) {
                                 `Channels: ${stats.channels}`,
                                 `Initialized: ${stats.initialized}`,
                                 `Delivered logs: ${stats.sent_logs}`,
-                                `Pending logs: ${stats.pending_logs}`
+                                `Pending logs: ${stats.pending_logs}`,
+                                `Tracked players: ${db.getXpPlayerCount()}`
                             ].join("\n"),
                             threadId
                         );
