@@ -1,9 +1,38 @@
+
 const API_BASE = "https://api.telegram.org/bot";
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export class TelegramClient {
     constructor(token) {
         this.baseUrl = `${API_BASE}${token}`;
+
+        // Shared outgoing request queue.
+        this.queue = Promise.resolve();
+        this.lastRequestAt = 0;
+
+        // Stay below Telegram's group messaging limit.
+        this.minIntervalMs = 3200;
+    }
+
+    async queuedRequest(method, params = {}) {
+        const task = this.queue.then(async () => {
+            const wait = this.minIntervalMs -
+                (Date.now() - this.lastRequestAt);
+
+            if (wait > 0) {
+                await sleep(wait);
+            }
+
+            // Record the start time of this request.
+            this.lastRequestAt = Date.now();
+
+            return this.request(method, params);
+        });
+
+        // Keep the queue alive even if one request fails.
+        this.queue = task.catch(() => {});
+
+        return task;
     }
 
     async request(method, params = {}) {
@@ -19,6 +48,7 @@ export class TelegramClient {
                 });
             } catch (error) {
                 if (attempt === 5) throw error;
+
                 await sleep(1500 * attempt);
                 continue;
             }
@@ -29,8 +59,11 @@ export class TelegramClient {
                 result = await response.json();
             } catch {
                 if (attempt === 5) {
-                    throw new Error(`Telegram ${method}: invalid JSON response`);
+                    throw new Error(
+                        `Telegram ${method}: invalid JSON response`
+                    );
                 }
+
                 await sleep(1500 * attempt);
                 continue;
             }
@@ -40,9 +73,15 @@ export class TelegramClient {
             }
 
             if (response.status === 429) {
-                const retryAfter = Number(result.parameters?.retry_after || 5);
-                console.warn(`[TELEGRAM] Rate limited; waiting ${retryAfter}s.`);
-                await sleep(retryAfter * 1000 + 500);
+                const retryAfter = Number(
+                    result.parameters?.retry_after || 5
+                );
+
+                console.warn(
+                    `[TELEGRAM] Rate limited; waiting ${retryAfter + 1}s.`
+                );
+
+                await sleep((retryAfter + 1) * 1000);
                 continue;
             }
 
@@ -57,28 +96,30 @@ export class TelegramClient {
             );
         }
 
-        throw new Error(`Telegram ${method}: retry limit reached`);
+        throw new Error(
+            `Telegram ${method}: retry limit reached`
+        );
     }
 
     getMe() {
-        return this.request("getMe");
+        return this.queuedRequest("getMe");
     }
 
     deleteWebhook() {
-        return this.request("deleteWebhook", {
+        return this.queuedRequest("deleteWebhook", {
             drop_pending_updates: false
         });
     }
 
     createForumTopic(chatId, name) {
-        return this.request("createForumTopic", {
+        return this.queuedRequest("createForumTopic", {
             chat_id: chatId,
             name: name.slice(0, 128)
         });
     }
 
     deleteMessage(chatId, messageId) {
-        return this.request("deleteMessage", {
+        return this.queuedRequest("deleteMessage", {
             chat_id: chatId,
             message_id: messageId
         });
@@ -91,10 +132,11 @@ export class TelegramClient {
             params.message_thread_id = threadId;
         }
 
-        return this.request("sendMessage", params);
+        return this.queuedRequest("sendMessage", params);
     }
 
     getUpdates(offset = 0) {
+        // Long polling must NOT occupy the outgoing queue.
         return this.request("getUpdates", {
             offset,
             timeout: 25,
@@ -103,13 +145,13 @@ export class TelegramClient {
     }
 
     async sendLog(chatId, threadId, text) {
-        // Telegram message text limit is 4096 characters.
-        // Split by Unicode code points to avoid breaking emoji.
         const characters = Array.from(text);
         const chunks = [];
 
         for (let i = 0; i < characters.length; i += 3500) {
-            chunks.push(characters.slice(i, i + 3500).join(""));
+            chunks.push(
+                characters.slice(i, i + 3500).join("")
+            );
         }
 
         for (let i = 0; i < chunks.length; i++) {
@@ -117,7 +159,11 @@ export class TelegramClient {
                 ? `[Part ${i + 1}/${chunks.length}]\n`
                 : "";
 
-            await this.sendMessage(chatId, prefix + chunks[i], threadId);
+            await this.sendMessage(
+                chatId,
+                prefix + chunks[i],
+                threadId
+            );
         }
     }
 }

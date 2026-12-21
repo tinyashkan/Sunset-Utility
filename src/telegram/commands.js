@@ -1,3 +1,4 @@
+
 import { setTimeout as sleep } from "node:timers/promises";
 
 export async function startCommands({ db, telegram }) {
@@ -35,15 +36,17 @@ export async function startCommands({ db, telegram }) {
                             ].join("\n"),
                             threadId
                         );
+
                     } else if (command === "/id") {
                         await telegram.sendMessage(
                             chatId,
                             [
                                 `Chat ID: ${chatId}`,
                                 `Topic ID: ${threadId ?? "General topic / no topic ID"}`
-                            ].join("\\n"),
+                            ].join("\n"),
                             threadId
                         );
+
                     } else if (command === "/status") {
                         const stats = db.getStats();
 
@@ -65,6 +68,7 @@ export async function startCommands({ db, telegram }) {
                 // Advance only after this update has been handled.
                 offset = update.update_id + 1;
             }
+
         } catch (error) {
             console.error("[COMMANDS] Error:", error.message);
             await sleep(3000);

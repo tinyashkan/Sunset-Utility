@@ -1,8 +1,9 @@
+
 function formatTopicName(label) {
-  return label
-    .replace(/\s*-\s*Outcasts/gi, "")
-    .replace(/\s*\.\s*gang_outcasts_.*/i, "")
-    .trim();
+    return label
+        .replace(/\s*-\s*Outcasts/gi, "")
+        .replace(/\s*\.\s*gang_outcasts_.*/i, "")
+        .trim();
 }
 
 export async function ensureTopic({ db, telegram, chatId, channel }) {
