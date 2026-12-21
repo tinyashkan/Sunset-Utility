@@ -31,10 +31,8 @@ export function formatLog(channel, log) {
     const timeText = timeFormatter.format(date);
 
     return [
-        `📡 Channel: ${channel.label}`,
-        `🕒 Time: ${dateText} ${timeText} (Tehran)`,
-        `🆔 Log ID: ${log.id}`,
+        log.content || "(Empty log)",
         "",
-        log.content || "(Empty log)"
+        `⏰ Time: ${dateText} ${timeText}`
     ].join("\n");
 }
