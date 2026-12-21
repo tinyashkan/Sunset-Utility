@@ -1,5 +1,5 @@
 import { ensureTopic } from "../telegram/topics.js";
-import { getLatestLog } from "../sunlog/channels.js";
+import { getLatestLogs } from "../sunlog/channels.js";
 import { formatLog } from "./logFormatter.js";
 
 export async function initializeBot({ db, sunlog, telegram, chatId }) {
@@ -38,27 +38,46 @@ export async function initializeBot({ db, sunlog, telegram, chatId }) {
             continue;
         }
 
-        const latest = await getLatestLog(sunlog, channel.channel);
+        const INIT_LOG_COUNT = 50;
 
-        if (latest) {
-            const status = db.getLogStatus(channel.channel, latest.id);
+        const latestLogs = await getLatestLogs(
+            sunlog,
+            channel.channel,
+            INIT_LOG_COUNT
+        );
 
-            if (status !== "sent") {
-                db.addPendingLog(channel.channel, latest.id);
+        if (latestLogs.length > 0) {
+
+            // API returns newest first, so reverse to send oldest first.
+            const logsToSend = [...latestLogs].reverse();
+
+            for (const log of logsToSend) {
+
+                const status = db.getLogStatus(channel.channel, log.id);
+
+                if (status === "sent") {
+                    continue;
+                }
+
+                db.addPendingLog(channel.channel, log.id);
 
                 await telegram.sendLog(
                     chatId,
                     topicId,
-                    formatLog(channel, latest)
+                    formatLog(channel, log)
                 );
 
-                db.markLogSent(channel.channel, latest.id);
+                db.markLogSent(channel.channel, log.id);
+
+                db.setCursor(channel.channel, log.ts, log.id);
             }
 
-            db.setCursor(channel.channel, latest.ts, latest.id);
+            console.log(
+                `[INIT] ${latestLogs.length} latest logs processed: ${channel.channel}`
+            );
 
-            console.log(`[INIT] Latest log delivered/confirmed: ${channel.channel}`);
         } else {
+
             // Start from now if this channel has no existing logs.
             db.setCursor(
                 channel.channel,

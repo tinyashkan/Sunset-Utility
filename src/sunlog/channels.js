@@ -1,11 +1,11 @@
-export async function getLatestLog(sunlog, channel) {
+export async function getLatestLogs(sunlog, channel, count = 1) {
     const result = await sunlog.getLogs({
         channel,
-        limit: 1,
+        limit: count,
         order: "desc"
     });
 
-    return result.logs?.[0] ?? null;
+    return result.logs ?? [];
 }
 
 export async function getNewLogs(sunlog, channel, lastTimestamp) {
