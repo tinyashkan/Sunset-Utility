@@ -14,6 +14,12 @@ if (!Number.isSafeInteger(telegramChatId)) {
     throw new Error("TELEGRAM_CHAT_ID must be a valid integer.");
 }
 
+const announcementTopicId = Number(required("ANNOUNCEMENT_TOPIC_ID"));
+
+if (!Number.isSafeInteger(announcementTopicId) || announcementTopicId <= 0) {
+    throw new Error("ANNOUNCEMENT_TOPIC_ID must be a positive Telegram forum topic message_thread_id.");
+}
+
 const pollInterval = Number(process.env.POLL_INTERVAL_MS || 180000);
 
 if (!Number.isFinite(pollInterval) || pollInterval < 60000) {

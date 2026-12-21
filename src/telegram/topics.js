@@ -12,11 +12,9 @@ export async function ensureTopic({ db, telegram, chatId, channel }) {
         return existing.topic_id;
     }
 
-    const title = `${channel.label} · ${channel.channel}`.slice(0, 128);
+    const topicName = formatTopicName(channel.label).slice(0, 128);
 
     console.log(`[TOPIC] Creating topic for ${channel.channel}...`);
-
-    const topicName = formatTopicName(title);
 
     const topic = await telegram.createForumTopic(chatId, topicName);
 

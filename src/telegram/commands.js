@@ -38,7 +38,10 @@ export async function startCommands({ db, telegram }) {
                     } else if (command === "/id") {
                         await telegram.sendMessage(
                             chatId,
-                            `Chat ID: ${chatId}`,
+                            [
+                                `Chat ID: ${chatId}`,
+                                `Topic ID: ${threadId ?? "General topic / no topic ID"}`
+                            ].join("\\n"),
                             threadId
                         );
                     } else if (command === "/status") {

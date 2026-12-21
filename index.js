@@ -5,6 +5,7 @@ import { TelegramClient } from "./src/telegram/client.js";
 import { initializeBot } from "./src/services/initialization.js";
 import { startLogMonitor } from "./src/services/logMonitor.js";
 import { startCommands } from "./src/telegram/commands.js";
+import { sendApiUsageReport } from "./src/services/apiUsageReport.js";
 
 async function main() {
     console.log("================================");
@@ -44,7 +45,14 @@ async function main() {
             sunlog,
             telegram,
             chatId: config.telegramChatId,
-            interval: config.pollInterval
+            interval: config.pollInterval,
+            onPollComplete: () => sendApiUsageReport({
+                db,
+                sunlog,
+                telegram,
+                chatId: config.telegramChatId,
+                announcementTopicId: config.announcementTopicId
+            })
         }),
         startCommands({ db, telegram })
     ]);

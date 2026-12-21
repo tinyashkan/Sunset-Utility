@@ -77,6 +77,13 @@ export class TelegramClient {
         });
     }
 
+    deleteMessage(chatId, messageId) {
+        return this.request("deleteMessage", {
+            chat_id: chatId,
+            message_id: messageId
+        });
+    }
+
     sendMessage(chatId, text, threadId = null) {
         const params = { chat_id: chatId, text };
 

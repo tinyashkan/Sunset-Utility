@@ -140,7 +140,8 @@ export async function startLogMonitor({
     sunlog,
     telegram,
     chatId,
-    interval
+    interval,
+    onPollComplete
 }) {
     console.log("[MONITOR] Service started.");
 
@@ -151,6 +152,16 @@ export async function startLogMonitor({
             console.error(`[MONITOR] Poll failed: ${error.message}`);
 
             db.addActivity("poll_error", error.message);
+        }
+
+        // Run the recurring report once after every polling attempt.
+        if (onPollComplete) {
+            try {
+                await onPollComplete();
+            } catch (error) {
+                console.error(`[REPORT] API usage report failed: ${error.message}`);
+                db.addActivity("api_usage_report_error", error.message);
+            }
         }
 
         // Wait after the previous polling cycle has completed.
