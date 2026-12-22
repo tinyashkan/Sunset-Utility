@@ -54,14 +54,13 @@ async function main() {
     );
 
     // Manual XP report callback.
-    const onXpReport = (range = {}) =>
-        sendXpReport({
-            db,
-            telegram,
-            chatId: config.telegramChatId,
-            announcementTopicId: config.announcementTopicId,
-            ...range
-        });
+    const onXpReport = (range = {}, targetChatId) =>
+    sendXpReport({
+        db,
+        telegram,
+        chatId: targetChatId,
+        ...range
+    });
 
     // Start all background services.
     await Promise.all([
@@ -72,16 +71,7 @@ async function main() {
             sunlog,
             telegram,
             chatId: config.telegramChatId,
-            interval: config.pollInterval,
-
-            onPollComplete: () =>
-                sendApiUsageReport({
-                    db,
-                    sunlog,
-                    telegram,
-                    chatId: config.telegramChatId,
-                    announcementTopicId: config.announcementTopicId
-                })
+            interval: config.pollInterval
         }),
 
         // Telegram commands.
@@ -90,7 +80,29 @@ async function main() {
             telegram,
             chatId: config.telegramChatId,
             announcementTopicId: config.announcementTopicId,
-            onXpReport
+            onXpReport,
+
+            onApiUsageReport: (targetChatId) =>
+                sendApiUsageReport({
+                    db,
+                    sunlog,
+                    telegram,
+                    chatId: targetChatId
+                }),
+
+            // On-demand daily and weekly XP reports.
+            onQuickXpReport: (hours, reportType, targetChatId) => {
+                const endTimestamp = Math.floor(Date.now() / 1000);
+
+                return sendXpReport({
+                    db,
+                    telegram,
+                    chatId: targetChatId,
+                    startTimestamp: endTimestamp - (hours * 3600),
+                    endTimestamp,
+                    reportType
+                });
+            }
         }),
 
         // Automatic daily XP report.

@@ -18,16 +18,7 @@ export async function initializeBot({
 
     db.deactivateAllChannels();
 
-    // TEST MODE: Only allow Token XP.
-    const testChannels = channels.filter(channel =>
-        (channel.label) === "Token XP - Outcasts"
-    );
-
-    console.log(
-        `[TEST MODE] Found ${testChannels.length} Token XP channel(s).`
-    );
-
-    for (const channel of testChannels) {
+    for (const channel of channels) {
         db.upsertChannel(
             channel.channel,
             channel.label || channel.channel,
@@ -35,7 +26,7 @@ export async function initializeBot({
         );
     }
 
-    for (const channel of testChannels) {
+    for (const channel of channels) {
         console.log(`[INIT] Processing ${channel.channel}...`);
 
         const topicId = await ensureTopic({
@@ -124,7 +115,7 @@ export async function initializeBot({
             );
         }
 
-        const INIT_LOG_COUNT = 200;
+        const INIT_LOG_COUNT = 500;
 
         const latestLogs = await getLatestLogs(
             sunlog,

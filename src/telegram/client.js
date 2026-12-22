@@ -125,16 +125,18 @@ export class TelegramClient {
         });
     }
 
-    sendMessage(chatId, text, threadId = null) {
+    sendMessage(chatId, text, threadId = null, replyMarkup = null) {
         const params = { chat_id: chatId, text };
 
-        // Telegram General topic uses thread ID 1.
-        // Send without message_thread_id for General.
         if (
             threadId !== null &&
             String(threadId) !== "1"
         ) {
             params.message_thread_id = Number(threadId);
+        }
+
+        if (replyMarkup) {
+            params.reply_markup = replyMarkup;
         }
 
         return this.queuedRequest("sendMessage", params);

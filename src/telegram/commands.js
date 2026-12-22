@@ -3,6 +3,33 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const pendingXpRanges = new Map();
 
+const MAIN_MENU_KEYBOARD = {
+    keyboard: [
+        [
+            { text: "📊 Usage" },
+            { text: "📈 Stats" }
+        ],
+        [
+            { text: "📅 Daily XP" },
+            { text: "📆 Weekly XP" }
+        ],
+        [
+            { text: "📝 XP Report" }
+        ]
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: "Choose an action..."
+};
+
+const buttonCommands = {
+    "📊 Usage": "/usage",
+    "📈 Stats": "/status",
+    "📅 Daily XP": "/dailyxp",
+    "📆 Weekly XP": "/weeklyxp",
+    "📝 XP Report": "/xpreport"
+};
+
 function normalizeDigits(value) {
     return String(value)
         .replace(/[۰-۹]/g, digit =>
@@ -46,7 +73,9 @@ export async function startCommands({
     telegram,
     chatId: configuredChatId,
     announcementTopicId,
-    onXpReport
+    onXpReport,
+    onApiUsageReport,
+    onQuickXpReport
 }) {
     let offset = 0;
 
@@ -66,37 +95,23 @@ export async function startCommands({
 
                 const text = message.text.trim();
 
-                const command = text
-                    .split(/\s+/)[0]
-                    .split("@")[0]
-                    .toLowerCase();
+                const command = buttonCommands[text] || text.split(/\s+/)[0].split("@")[0].toLowerCase();
 
                 const currentChatId = message.chat.id;
                 const threadId =
                     message.message_thread_id ?? null;
 
-                // Cancel an ongoing report conversation.
-                if (command === "/cancel") {
-                    pendingXpRanges.delete(currentChatId);
-
-                    await telegram.sendMessage(
-                        currentChatId,
-                        "❌ XP report cancelled.",
-                        threadId
-                    );
-
-                } else if (pendingXpRanges.has(currentChatId)) {
+                if (pendingXpRanges.has(currentChatId)) {
 
                     const state = pendingXpRanges.get(currentChatId);
                     const parsed = parseDateTime(text);
 
                     if (!parsed) {
+                        pendingXpRanges.delete(currentChatId);
+
                         await telegram.sendMessage(
                             currentChatId,
-                            "❌ Invalid date or time format.\n\n" +
-                            "Please use:\n" +
-                            "1405/10/01 14:30:00\n\n" +
-                            "Example: 1405/10/01 14:30:00",
+                            "❌ Custom XP report cancelled.\n\n",
                             threadId
                         );
 
@@ -111,9 +126,10 @@ export async function startCommands({
 
                         await telegram.sendMessage(
                             currentChatId,
+                            "📊 Custom XP Report\n\n" +
                             "✅ Start date saved.\n\n" +
-                            "Now send the END date and time.\n\n" +
-                            "Format: 1405/10/02 14:30:00",
+                            "Send the End Date & Time.\n\n" +
+                            "Example: 1405/12/12 12:00:00\n\n",
                             threadId
                         );
 
@@ -126,10 +142,12 @@ export async function startCommands({
                             `${parsed.date} ${parsed.time}`;
 
                         if (endValue <= startValue) {
+                            pendingXpRanges.delete(currentChatId);
+
                             await telegram.sendMessage(
                                 currentChatId,
-                                "❌ End date/time must be later than start date/time.\n\n" +
-                                "Please enter the END date and time again.",
+                                "❌ Custom XP report cancelled.\n\n" +
+                                "The end date must be later than the start date.",
                                 threadId
                             );
 
@@ -145,14 +163,8 @@ export async function startCommands({
                                 startTime: state.startTime,
                                 endDate: parsed.date,
                                 endTime: parsed.time,
-                                reportTitle: "CUSTOM XP REPORT"
-                            });
-
-                            await telegram.sendMessage(
-                                currentChatId,
-                                "✅ Your XP report was successfully sent to Announcements.",
-                                threadId
-                            );
+                                reportType: "Custom"
+                            }, currentChatId);
 
                         } catch (error) {
                             console.error(
@@ -176,73 +188,123 @@ export async function startCommands({
                     await telegram.sendMessage(
                         currentChatId,
                         [
-                            "Sunlog Monitor Bot",
+                            "🌅 Sunset Utility Bot",
                             "",
-                            "/start - Start the bot",
-                            "/help - Show commands",
-                            "/id - Show this chat ID",
-                            "/status - Show monitoring status",
-                            "/xpreport - Generate a custom XP report",
-                            "/cancel - Cancel current report"
+                            "Welcome! Choose a action using the menu!",
+                            "",
+                            "📊 Usage = Daily Request Usage",
+                            "📈 Stats = Bot Initialization statistics",
+                            "📅 Daily XP — Last 24 hours",
+                            "📆 Weekly XP — Last 7 days",
+                            "📋 XP Report = Custom Date XP Report",
                         ].join("\n"),
-                        threadId
+                        threadId,
+                        MAIN_MENU_KEYBOARD
                     );
 
-                } else if (command === "/id") {
-                    await telegram.sendMessage(
-                        currentChatId,
-                        [
-                            `Chat ID: ${currentChatId}`,
-                            `Topic ID: ${threadId ?? "General topic / no topic ID"}`
-                        ].join("\n"),
-                        threadId
-                    );
-
-                } else if (
-                    command === "/xpreport" ||
-                    command === "/xp"
-                ) {
+                } 
+                else if (command === "/xpreport" || command === "/xp") {
                     if (typeof onXpReport !== "function") {
                         await telegram.sendMessage(
                             currentChatId,
                             "❌ XP report service is unavailable.",
                             threadId
                         );
-                    } else {
+                    } 
+                    else {
                         pendingXpRanges.set(currentChatId, {
                             step: "start"
                         });
 
                         await telegram.sendMessage(
                             currentChatId,
-                            "📊 CUSTOM XP REPORT\n\n" +
-                            "Send the START date and time.\n\n" +
-                            "Use Iranian (Jalali) date format:\n\n" +
-                            "1405/10/01 14:30:00\n\n" +
-                            "Format: YYYY/MM/DD HH:mm:ss\n" +
-                            "Timezone: Tehran\n\n" +
-                            "Use /cancel to stop.",
+                            "📊 Custom XP Report\n\n" +
+                            "Send the START Date & Time.\n\n" +
+                            "Example: 1405/12/12 12:00:00\n\n",
                             threadId
                         );
                     }
+                }
+                else if (command === "/usage" || command === "/apiusage") {
+                    if (typeof onApiUsageReport !== "function") {
+                        await telegram.sendMessage(
+                            currentChatId,
+                            "❌ API usage report service is unavailable.",
+                            threadId
+                        );
+                    }
+                    else {
+                        try {
+                            await onApiUsageReport(currentChatId);
 
-                } else if (command === "/status") {
+                        } catch (error) {
+                            console.error(
+                                "[COMMANDS] API usage report failed:",
+                                error.message
+                            );
+
+                            await telegram.sendMessage(
+                                currentChatId,
+                                "❌ Failed to generate API usage report: " +
+                                error.message,
+                                threadId
+                            );
+                        }
+                    }
+                }
+                else if (command === "/status") {
                     const stats = db.getStats();
 
                     await telegram.sendMessage(
                         currentChatId,
                         [
-                            "📊 SUNLOG BOT STATUS",
+                            "📊 Sunlog Bot Stats",
                             "",
-                            `Channels: ${stats.channels}`,
-                            `Initialized: ${stats.initialized}`,
-                            `Delivered logs: ${stats.sent_logs}`,
-                            `Pending logs: ${stats.pending_logs}`
+                            `Channels = ${stats.channels}`,
+                            `Logs Sent = ${stats.sent_logs}`,
+                            `Logs pending = ${stats.pending_logs}`
                         ].join("\n"),
                         threadId
                     );
+                    
                 }
+                else if (command === "/dailyxp" || command === "/weeklyxp") {
+                    if (typeof onQuickXpReport !== "function") {
+                        await telegram.sendMessage(
+                            currentChatId,
+                            "❌ XP report service is unavailable.",
+                            threadId
+                        );
+                    } else {
+                        const isDaily = command === "/dailyxp";
 
+                        const hours = isDaily ? 24 : 168;
+                        const reportType = isDaily ? "Daily" : "Weekly";
+
+                        try {
+                            await telegram.sendMessage(
+                                currentChatId,
+                                `⏳ Generating ${reportType.toLowerCase()} XP report...`,
+                                threadId
+                            );
+
+                            await onQuickXpReport(hours, reportType, currentChatId);
+
+                        } catch (error) {
+                            console.error(
+                                "[COMMANDS] Quick XP report failed:",
+                                error.message
+                            );
+
+                            await telegram.sendMessage(
+                                currentChatId,
+                                `❌ Failed to generate ${reportType.toLowerCase()} XP report: ` +
+                                error.message,
+                                threadId
+                            );
+                        }
+                    }
+                }
                 offset = update.update_id + 1;
             }
 
