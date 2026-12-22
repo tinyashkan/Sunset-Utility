@@ -1,9 +1,14 @@
-import { ensureTopic } from "../telegram/topics.js";
+import { ensureTopic, getPersistentChannelState, savePersistentChannelState } from "../telegram/topics.js";
 import { getLatestLogs } from "../sunlog/channels.js";
 import { formatLog } from "./logFormatter.js";
 import { recordXpLog } from "./xpTracker.js";
 
-export async function initializeBot({ db, sunlog, telegram, chatId }) {
+export async function initializeBot({
+    db,
+    sunlog,
+    telegram,
+    chatId
+}) {
     console.log("[INIT] Fetching channels...");
 
     const result = await sunlog.getChannels();
@@ -11,10 +16,18 @@ export async function initializeBot({ db, sunlog, telegram, chatId }) {
 
     console.log(`[INIT] Found ${channels.length} channels.`);
 
-    // Mark old channels inactive, then reactivate those returned by the API.
     db.deactivateAllChannels();
 
-    for (const channel of channels) {
+    // TEST MODE: Only allow Token XP.
+    const testChannels = channels.filter(channel =>
+        (channel.label) === "Token XP - Outcasts"
+    );
+
+    console.log(
+        `[TEST MODE] Found ${testChannels.length} Token XP channel(s).`
+    );
+
+    for (const channel of testChannels) {
         db.upsertChannel(
             channel.channel,
             channel.label || channel.channel,
@@ -22,7 +35,7 @@ export async function initializeBot({ db, sunlog, telegram, chatId }) {
         );
     }
 
-    for (const channel of channels) {
+    for (const channel of testChannels) {
         console.log(`[INIT] Processing ${channel.channel}...`);
 
         const topicId = await ensureTopic({
@@ -33,29 +46,85 @@ export async function initializeBot({ db, sunlog, telegram, chatId }) {
         });
 
         const saved = db.getChannel(channel.channel);
-        const isXpChannel = /token\s*xp|xp/i.test(
+
+        const isXpChannel = /token\s*xp|\bxp\b/i.test(
             channel.channel + " " + channel.label
         );
 
-        // One-time import for an already-running bot's existing Token XP history.
-        // The API supports up to 500 logs per request; the unique source log key
-        // prevents duplicates if this overlaps with normal initialization.
-        const xpBackfillKey = `xp_backfill_complete:${channel.channel}`;
-        if (isXpChannel && db.getSetting(xpBackfillKey) !== "1") {
-            const recentXpLogs = await getLatestLogs(sunlog, channel.channel, 500);
-            for (const log of recentXpLogs) {
-                recordXpLog(db, channel.channel, log);
+        const persistent = getPersistentChannelState(
+            channel.channel
+        );
+
+        const alreadyInitialized =
+            Boolean(saved.initialized) ||
+            Boolean(persistent.initialized);
+
+        // Restore initialization state if SQLite was deleted.
+        if (alreadyInitialized && !saved.initialized) {
+            console.log(
+                `[INIT] Restoring initialized state: ${channel.channel}`
+            );
+
+            db.markInitialized(channel.channel);
+
+            const latest = await getLatestLogs(
+                sunlog,
+                channel.channel,
+                1
+            );
+
+            if (latest.length > 0) {
+                const newestLog = latest[0];
+
+                db.setCursor(
+                    channel.channel,
+                    newestLog.ts,
+                    newestLog.id
+                );
+            } else {
+                db.setCursor(
+                    channel.channel,
+                    Math.floor(Date.now() / 1000),
+                    null
+                );
             }
-            db.setSetting(xpBackfillKey, "1");
-            console.log(`[XP] Imported ${recentXpLogs.length} recent logs from ${channel.channel}.`);
         }
 
-        if (saved.initialized) {
-            console.log(`[INIT] Already initialized: ${channel.channel}`);
+        // Skip all historical initialization for existing channels.
+        if (alreadyInitialized) {
+            console.log(
+                `[INIT] Already initialized, skipping historical logs: ${channel.channel}`
+            );
+
             continue;
         }
 
-        const INIT_LOG_COUNT = 20;
+        // One-time XP backfill for genuinely new channels.
+        const xpBackfillKey =
+            `xp_backfill_complete:${channel.channel}`;
+
+        if (
+            isXpChannel &&
+            db.getSetting(xpBackfillKey) !== "1"
+        ) {
+            const recentXpLogs = await getLatestLogs(
+                sunlog,
+                channel.channel,
+                500
+            );
+
+            for (const log of recentXpLogs) {
+                recordXpLog(db, channel.channel, log);
+            }
+
+            db.setSetting(xpBackfillKey, "1");
+
+            console.log(
+                `[XP] Imported ${recentXpLogs.length} recent logs from ${channel.channel}.`
+            );
+        }
+
+        const INIT_LOG_COUNT = 200;
 
         const latestLogs = await getLatestLogs(
             sunlog,
@@ -64,23 +133,22 @@ export async function initializeBot({ db, sunlog, telegram, chatId }) {
         );
 
         if (latestLogs.length > 0) {
-
-            // API returns newest first, so reverse to send oldest first.
             const logsToSend = [...latestLogs].reverse();
 
             for (const log of logsToSend) {
-
-                if (/token\s*xp|xp/i.test(channel.channel + " " + channel.label)) {
-                    recordXpLog(db, channel.channel, log);
-                }
-
-                const status = db.getLogStatus(channel.channel, log.id);
+                const status = db.getLogStatus(
+                    channel.channel,
+                    log.id
+                );
 
                 if (status === "sent") {
                     continue;
                 }
 
-                db.addPendingLog(channel.channel, log.id);
+                db.addPendingLog(
+                    channel.channel,
+                    log.id
+                );
 
                 await telegram.sendLog(
                     chatId,
@@ -88,28 +156,40 @@ export async function initializeBot({ db, sunlog, telegram, chatId }) {
                     formatLog(channel, log)
                 );
 
-                db.markLogSent(channel.channel, log.id);
+                db.markLogSent(
+                    channel.channel,
+                    log.id
+                );
 
-                db.setCursor(channel.channel, log.ts, log.id);
+                db.setCursor(
+                    channel.channel,
+                    log.ts,
+                    log.id
+                );
             }
 
             console.log(
                 `[INIT] ${latestLogs.length} latest logs processed: ${channel.channel}`
             );
-
         } else {
-
-            // Start from now if this channel has no existing logs.
             db.setCursor(
                 channel.channel,
                 Math.floor(Date.now() / 1000),
                 null
             );
 
-            console.log(`[INIT] No existing logs: ${channel.channel}`);
+            console.log(
+                `[INIT] No existing logs: ${channel.channel}`
+            );
         }
 
+        // Save initialization permanently.
         db.markInitialized(channel.channel);
+
+        savePersistentChannelState(channel.channel, {
+            initialized: true,
+            topic_id: topicId
+        });
     }
 
     db.addActivity(

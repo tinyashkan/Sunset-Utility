@@ -128,8 +128,13 @@ export class TelegramClient {
     sendMessage(chatId, text, threadId = null) {
         const params = { chat_id: chatId, text };
 
-        if (threadId !== null) {
-            params.message_thread_id = threadId;
+        // Telegram General topic uses thread ID 1.
+        // Send without message_thread_id for General.
+        if (
+            threadId !== null &&
+            String(threadId) !== "1"
+        ) {
+            params.message_thread_id = Number(threadId);
         }
 
         return this.queuedRequest("sendMessage", params);

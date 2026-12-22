@@ -97,10 +97,6 @@ export async function pollOnce({ db, sunlog, telegram, chatId }) {
     for (const item of collected) {
         const { channel, log } = item;
 
-        if (/token\s*xp|xp/i.test(channel.channel + " " + channel.label)) {
-            recordXpLog(db, channel.channel, log);
-        }
-
         const status = db.getLogStatus(channel.channel, log.id);
 
         if (status === "sent") {
@@ -120,6 +116,12 @@ export async function pollOnce({ db, sunlog, telegram, chatId }) {
 
         // Only record successful delivery after Telegram confirms it.
         db.markLogSent(channel.channel, log.id);
+
+        // Record XP only after successful delivery.
+        if (/token\s*xp|xp/i.test(channel.channel + " " + channel.label)) {
+            recordXpLog(db, channel.channel, log);
+        }
+
         db.setCursor(channel.channel, log.ts, log.id);
 
         delivered++;
@@ -147,8 +149,7 @@ export async function startLogMonitor({
     telegram,
     chatId,
     interval,
-    onPollComplete,
-    onXpReport
+    onPollComplete
 }) {
     console.log("[MONITOR] Service started.");
 
@@ -171,21 +172,6 @@ export async function startLogMonitor({
             }
         }
 
-        // Send one automatic XP report per elapsed hour. Persist the timestamp
-        // so restarts do not immediately send duplicate scheduled reports.
-        const lastXpReport = Number(db.getSetting("xp_last_hourly_report_at") || 0);
-        const now = Math.floor(Date.now() / 1000);
-        if (!lastXpReport) {
-            db.setSetting("xp_last_hourly_report_at", now);
-        } else if (now - lastXpReport >= 3600) {
-            try {
-                await onXpReport?.();
-                db.setSetting("xp_last_hourly_report_at", now);
-            } catch (error) {
-                console.error(`[XP REPORT] Scheduled report failed: ${error.message}`);
-                db.addActivity("xp_report_error", error.message);
-            }
-        }
 
         // Wait after the previous polling cycle has completed.
         await sleep(interval);
