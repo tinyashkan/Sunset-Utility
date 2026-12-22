@@ -54,7 +54,7 @@ export async function sendApiUsageReport({
         `⏰ Time: ${getTehranDateTime()}`;
 
     // Send directly to the chat that requested the report.
-    await telegram.sendMessage(chatId, report);
+    await telegram.sendCommandMessage(chatId, report);
 
     db.addActivity(
         "api_usage_report_sent",

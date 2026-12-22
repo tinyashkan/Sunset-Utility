@@ -2,6 +2,7 @@ import { ensureTopic, getPersistentChannelState, savePersistentChannelState } fr
 import { getLatestLogs } from "../sunlog/channels.js";
 import { formatLog } from "./logFormatter.js";
 import { recordXpLog } from "./xpTracker.js";
+import { config } from "../config.js";
 
 export async function initializeBot({
     db,
@@ -115,7 +116,7 @@ export async function initializeBot({
             );
         }
 
-        const INIT_LOG_COUNT = 500;
+        const INIT_LOG_COUNT = process.env.INIT_LOG_COUNT;
 
         const latestLogs = await getLatestLogs(
             sunlog,
@@ -126,42 +127,119 @@ export async function initializeBot({
         if (latestLogs.length > 0) {
             const logsToSend = [...latestLogs].reverse();
 
-            for (const log of logsToSend) {
-                const status = db.getLogStatus(
-                    channel.channel,
-                    log.id
+            if (config.testingMode) {
+
+                console.log(
+                    `[INIT] TESTING MODE: Batching logs in groups of 10.`
                 );
 
-                if (status === "sent") {
-                    continue;
+                const BATCH_SIZE = process.env.BATCH_SIZE;
+                let batch = [];
+
+                const flushBatch = async () => {
+                    if (batch.length === 0) return;
+
+                    const currentBatch = batch;
+                    batch = [];
+
+                    const combinedMessage = currentBatch
+                        .map(log => formatLog(channel, log))
+                        .join("\n\n──────────────\n\n");
+
+                    // Send the combined logs.
+                    await telegram.sendLog(
+                        chatId,
+                        topicId,
+                        combinedMessage
+                    );
+
+                    // Only mark logs as sent after successful delivery.
+                    for (const log of currentBatch) {
+                        db.markLogSent(
+                            channel.channel,
+                            log.id
+                        );
+
+                        db.setCursor(
+                            channel.channel,
+                            log.ts,
+                            log.id
+                        );
+                    }
+
+                    console.log(
+                        `[INIT] Batch delivered: ${currentBatch.length} logs`
+                    );
+                };
+
+                for (const log of logsToSend) {
+                    const status = db.getLogStatus(
+                        channel.channel,
+                        log.id
+                    );
+
+                    if (status === "sent") {
+                        continue;
+                    }
+
+                    db.addPendingLog(
+                        channel.channel,
+                        log.id
+                    );
+
+                    batch.push(log);
+
+                    if (batch.length >= BATCH_SIZE) {
+                        await flushBatch();
+                    }
                 }
 
-                db.addPendingLog(
-                    channel.channel,
-                    log.id
-                );
+                // Send remaining logs (if fewer than 10).
+                await flushBatch();
 
-                await telegram.sendLog(
-                    chatId,
-                    topicId,
-                    formatLog(channel, log)
-                );
+            } else {
 
-                db.markLogSent(
-                    channel.channel,
-                    log.id
-                );
+                // ORIGINAL PRODUCTION BEHAVIOR.
+                // Each log is sent individually.
 
-                db.setCursor(
-                    channel.channel,
-                    log.ts,
-                    log.id
-                );
+                for (const log of logsToSend) {
+                    const status = db.getLogStatus(
+                        channel.channel,
+                        log.id
+                    );
+
+                    if (status === "sent") {
+                        continue;
+                    }
+
+                    db.addPendingLog(
+                        channel.channel,
+                        log.id
+                    );
+
+                    await telegram.sendLog(
+                        chatId,
+                        topicId,
+                        formatLog(channel, log)
+                    );
+
+                    db.markLogSent(
+                        channel.channel,
+                        log.id
+                    );
+
+                    db.setCursor(
+                        channel.channel,
+                        log.ts,
+                        log.id
+                    );
+                }
             }
 
             console.log(
                 `[INIT] ${latestLogs.length} latest logs processed: ${channel.channel}`
             );
+
         } else {
             db.setCursor(
                 channel.channel,

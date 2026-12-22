@@ -3,6 +3,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const pendingXpRanges = new Map();
 
+function runInBackground(task, label) {
+    Promise.resolve()
+        .then(task)
+        .catch(error => {
+            console.error(`[COMMANDS] ${label}:`, error.message);
+        });
+}
+
 const MAIN_MENU_KEYBOARD = {
     keyboard: [
         [
@@ -72,7 +80,7 @@ export async function startCommands({
     db,
     telegram,
     chatId: configuredChatId,
-    announcementTopicId,
+    reportTopicId,
     onXpReport,
     onApiUsageReport,
     onQuickXpReport
@@ -109,7 +117,7 @@ export async function startCommands({
                     if (!parsed) {
                         pendingXpRanges.delete(currentChatId);
 
-                        await telegram.sendMessage(
+                        await telegram.sendCommandMessage(
                             currentChatId,
                             "❌ Custom XP report cancelled.\n\n",
                             threadId
@@ -124,7 +132,7 @@ export async function startCommands({
                         state.startTime = parsed.time;
                         state.step = "end";
 
-                        await telegram.sendMessage(
+                        await telegram.sendCommandMessage(
                             currentChatId,
                             "📊 Custom XP Report\n\n" +
                             "✅ Start date saved.\n\n" +
@@ -144,7 +152,7 @@ export async function startCommands({
                         if (endValue <= startValue) {
                             pendingXpRanges.delete(currentChatId);
 
-                            await telegram.sendMessage(
+                            await telegram.sendCommandMessage(
                                 currentChatId,
                                 "❌ Custom XP report cancelled.\n\n" +
                                 "The end date must be later than the start date.",
@@ -157,35 +165,37 @@ export async function startCommands({
 
                         pendingXpRanges.delete(currentChatId);
 
-                        try {
-                            await onXpReport({
-                                startDate: state.startDate,
-                                startTime: state.startTime,
-                                endDate: parsed.date,
-                                endTime: parsed.time,
-                                reportType: "Custom"
-                            }, currentChatId);
+                        runInBackground(async () => {
+                            try {
+                                await onXpReport({
+                                    startDate: state.startDate,
+                                    startTime: state.startTime,
+                                    endDate: parsed.date,
+                                    endTime: parsed.time,
+                                    reportType: "Custom"
+                                }, currentChatId);
 
-                        } catch (error) {
-                            console.error(
-                                "[COMMANDS] XP report failed:",
-                                error.message
-                            );
+                            } catch (error) {
+                                console.error(
+                                    "[COMMANDS] XP report failed:",
+                                    error.message
+                                );
 
-                            await telegram.sendMessage(
-                                currentChatId,
-                                "❌ Failed to generate XP report: " +
-                                error.message,
-                                threadId
-                            );
-                        }
+                                await telegram.sendCommandMessage(
+                                    currentChatId,
+                                    "❌ Failed to generate XP report: " +
+                                    error.message,
+                                    threadId
+                                );
+                            }
+                        }, "Custom XP report failed");
                     }
 
                 } else if (
                     command === "/start" ||
                     command === "/help"
                 ) {
-                    await telegram.sendMessage(
+                    await telegram.sendCommandMessage(
                         currentChatId,
                         [
                             "🌅 Sunset Utility Bot",
@@ -205,7 +215,7 @@ export async function startCommands({
                 } 
                 else if (command === "/xpreport" || command === "/xp") {
                     if (typeof onXpReport !== "function") {
-                        await telegram.sendMessage(
+                        await telegram.sendCommandMessage(
                             currentChatId,
                             "❌ XP report service is unavailable.",
                             threadId
@@ -216,7 +226,7 @@ export async function startCommands({
                             step: "start"
                         });
 
-                        await telegram.sendMessage(
+                        await telegram.sendCommandMessage(
                             currentChatId,
                             "📊 Custom XP Report\n\n" +
                             "Send the START Date & Time.\n\n" +
@@ -227,35 +237,36 @@ export async function startCommands({
                 }
                 else if (command === "/usage" || command === "/apiusage") {
                     if (typeof onApiUsageReport !== "function") {
-                        await telegram.sendMessage(
+                        await telegram.sendCommandMessage(
                             currentChatId,
                             "❌ API usage report service is unavailable.",
                             threadId
                         );
                     }
                     else {
-                        try {
-                            await onApiUsageReport(currentChatId);
+                        runInBackground(async () => {
+                            try {
+                                await onApiUsageReport(currentChatId);
+                            } catch (error) {
+                                console.error(
+                                    "[COMMANDS] API usage report failed:",
+                                    error.message
+                                );
 
-                        } catch (error) {
-                            console.error(
-                                "[COMMANDS] API usage report failed:",
-                                error.message
-                            );
-
-                            await telegram.sendMessage(
-                                currentChatId,
-                                "❌ Failed to generate API usage report: " +
-                                error.message,
-                                threadId
-                            );
-                        }
+                                await telegram.sendCommandMessage(
+                                    currentChatId,
+                                    "❌ Failed to generate API usage report: " +
+                                    error.message,
+                                    threadId
+                                );
+                            }
+                        }, "API usage report failed");
                     }
                 }
                 else if (command === "/status") {
                     const stats = db.getStats();
 
-                    await telegram.sendMessage(
+                    await telegram.sendCommandMessage(
                         currentChatId,
                         [
                             "📊 Sunlog Bot Stats",
@@ -270,7 +281,7 @@ export async function startCommands({
                 }
                 else if (command === "/dailyxp" || command === "/weeklyxp") {
                     if (typeof onQuickXpReport !== "function") {
-                        await telegram.sendMessage(
+                        await telegram.sendCommandMessage(
                             currentChatId,
                             "❌ XP report service is unavailable.",
                             threadId
@@ -281,28 +292,27 @@ export async function startCommands({
                         const hours = isDaily ? 24 : 168;
                         const reportType = isDaily ? "Daily" : "Weekly";
 
-                        try {
-                            await telegram.sendMessage(
-                                currentChatId,
-                                `⏳ Generating ${reportType.toLowerCase()} XP report...`,
-                                threadId
-                            );
+                        runInBackground(async () => {
+                            try {
+                                await onQuickXpReport(
+                                    hours,
+                                    reportType,
+                                    currentChatId
+                                );
+                            } catch (error) {
+                                console.error(
+                                    "[COMMANDS] Quick XP report failed:",
+                                    error.message
+                                );
 
-                            await onQuickXpReport(hours, reportType, currentChatId);
-
-                        } catch (error) {
-                            console.error(
-                                "[COMMANDS] Quick XP report failed:",
-                                error.message
-                            );
-
-                            await telegram.sendMessage(
-                                currentChatId,
-                                `❌ Failed to generate ${reportType.toLowerCase()} XP report: ` +
-                                error.message,
-                                threadId
-                            );
-                        }
+                                await telegram.sendCommandMessage(
+                                    currentChatId,
+                                    `❌ Failed to generate ${reportType.toLowerCase()} XP report: ` +
+                                    error.message,
+                                    threadId
+                                );
+                            }
+                        }, "Quick XP report failed");
                     }
                 }
                 offset = update.update_id + 1;

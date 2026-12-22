@@ -75,7 +75,7 @@ export async function sendXpReport({
     db,
     telegram,
     chatId,
-    announcementTopicId,
+    reportTopicId,
     startTimestamp,
     endTimestamp,
     startDate,
@@ -152,10 +152,10 @@ export async function sendXpReport({
         }
     }
 
-    await telegram.sendMessage(
+    await telegram.sendCommandMessage(
         chatId,
         message,
-        announcementTopicId
+        reportTopicId
     );
 
     db.addActivity(
@@ -174,7 +174,7 @@ export async function startDailyXpReport({
     db,
     telegram,
     chatId,
-    announcementTopicId
+    reportTopicId
 }) {
     console.log(
         "[XP REPORT] Daily scheduler started."
@@ -198,7 +198,7 @@ export async function startDailyXpReport({
                 db,
                 telegram,
                 chatId,
-                announcementTopicId,
+                reportTopicId,
                 startTimestamp,
                 endTimestamp
             });
@@ -271,7 +271,7 @@ export async function startWeeklyXpReport({
     db,
     telegram,
     chatId,
-    announcementTopicId
+    reportTopicId
 }) {
     console.log("[XP REPORT] Weekly scheduler started.");
 
@@ -293,7 +293,7 @@ export async function startWeeklyXpReport({
                 db,
                 telegram,
                 chatId,
-                announcementTopicId,
+                reportTopicId,
                 startTimestamp,
                 endTimestamp,
                 reportType: "Weekly"

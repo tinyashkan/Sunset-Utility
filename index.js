@@ -79,7 +79,7 @@ async function main() {
             db,
             telegram,
             chatId: config.telegramChatId,
-            announcementTopicId: config.announcementTopicId,
+            reportTopicId: config.reportTopicId,
             onXpReport,
 
             onApiUsageReport: (targetChatId) =>
@@ -110,7 +110,7 @@ async function main() {
             db,
             telegram,
             chatId: config.telegramReportChatId,
-            announcementTopicId: config.announcementTopicId
+            reportTopicId: config.reportTopicId
         }),
 
         // Automatic weekly XP report.
@@ -118,7 +118,7 @@ async function main() {
             db,
             telegram,
             chatId: config.telegramReportChatId,
-            announcementTopicId: config.announcementTopicId
+            reportTopicId: config.reportTopicId
         })
 
     ]);

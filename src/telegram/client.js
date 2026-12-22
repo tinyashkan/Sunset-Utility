@@ -6,33 +6,88 @@ export class TelegramClient {
     constructor(token) {
         this.baseUrl = `${API_BASE}${token}`;
 
-        // Shared outgoing request queue.
-        this.queue = Promise.resolve();
+        this.highPriorityQueue = [];
+        this.normalQueue = [];
+
+        this.processingQueue = false;
         this.lastRequestAt = 0;
 
-        // Stay below Telegram's group messaging limit.
+        // Keep existing Telegram rate protection.
         this.minIntervalMs = 3200;
     }
 
-    async queuedRequest(method, params = {}) {
-        const task = this.queue.then(async () => {
-            const wait = this.minIntervalMs -
-                (Date.now() - this.lastRequestAt);
+    validateForumTopic(chatId, threadId) {
+        if (Number(threadId) === 1) {
+            return Promise.resolve(true);
+        }
 
-            if (wait > 0) {
-                await sleep(wait);
+        return this.queuedRequest("sendChatAction", {
+            chat_id: chatId,
+            message_thread_id: Number(threadId),
+            action: "typing"
+        });
+    }
+
+    queuedRequest(method, params = {}, priority = false) {
+        return new Promise((resolve, reject) => {
+            const task = { method, params, resolve, reject };
+
+            if (priority) {
+                this.highPriorityQueue.push(task);
+            } else {
+                this.normalQueue.push(task);
             }
 
-            // Record the start time of this request.
-            this.lastRequestAt = Date.now();
-
-            return this.request(method, params);
+            this.processQueue();
         });
+    }
 
-        // Keep the queue alive even if one request fails.
-        this.queue = task.catch(() => {});
+    async processQueue() {
+        if (this.processingQueue) return;
 
-        return task;
+        this.processingQueue = true;
+
+        try {
+            while (
+                this.highPriorityQueue.length ||
+                this.normalQueue.length
+            ) {
+                const task = this.highPriorityQueue.length
+                    ? this.highPriorityQueue.shift()
+                    : this.normalQueue.shift();
+
+                const wait = this.minIntervalMs -
+                    (Date.now() - this.lastRequestAt);
+
+                if (wait > 0) {
+                    await sleep(wait);
+                }
+
+                this.lastRequestAt = Date.now();
+
+                try {
+                    const result = await this.request(
+                        task.method,
+                        task.params
+                    );
+
+                    task.resolve(result);
+
+                } catch (error) {
+                    task.reject(error);
+                }
+            }
+
+        } finally {
+            this.processingQueue = false;
+
+            if (
+                this.highPriorityQueue.length ||
+                this.normalQueue.length
+            ) {
+                this.processQueue();
+            }
+        }
     }
 
     async request(method, params = {}) {
@@ -125,7 +180,7 @@ export class TelegramClient {
         });
     }
 
-    sendMessage(chatId, text, threadId = null, replyMarkup = null) {
+    sendMessage(chatId, text, threadId = null, replyMarkup = null, priority = false) {
         const params = { chat_id: chatId, text };
 
         if (
@@ -139,7 +194,17 @@ export class TelegramClient {
             params.reply_markup = replyMarkup;
         }
 
-        return this.queuedRequest("sendMessage", params);
+        return this.queuedRequest("sendMessage", params, priority);
+    }
+
+    sendCommandMessage(chatId, text, threadId = null, replyMarkup = null) {
+        return this.sendMessage(
+            chatId,
+            text,
+            threadId,
+            replyMarkup,
+            true
+        );
     }
 
     getUpdates(offset = 0) {

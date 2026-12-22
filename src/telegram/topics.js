@@ -62,49 +62,125 @@ export async function ensureTopic({
 }) {
     const existing = db.getChannel(channel.channel);
 
-    // First check the database.
-    if (existing?.topic_id) {
-        savePersistentChannelState(channel.channel, {
-            topic_id: existing.topic_id
-        });
+    const persistent = getPersistentChannelState(
+        channel.channel
+    );
 
-        return existing.topic_id;
+    const savedTopicId =
+        existing?.topic_id || persistent.topic_id;
+
+    const isXpChannel = /token\s*xp|\bxp\b/i.test(
+        channel.channel + " " + channel.label
+    );
+
+    // 1. Validate the existing Telegram topic.
+    if (savedTopicId) {
+        try {
+            await telegram.validateForumTopic(
+                chatId,
+                savedTopicId
+            );
+
+            console.log(
+                `[TOPIC] Verified ${channel.channel}: ${savedTopicId}`
+            );
+
+            // Keep SQLite and JSON synchronized.
+            db.setTopicId(
+                channel.channel,
+                savedTopicId
+            );
+
+            savePersistentChannelState(
+                channel.channel,
+                { topic_id: savedTopicId }
+            );
+
+            return savedTopicId;
+
+        } catch (error) {
+
+            // Only recover if Telegram confirms
+            // that the topic no longer exists.
+            if (
+                !/message thread not found/i.test(
+                    error.message
+                )
+            ) {
+                throw error;
+            }
+
+            console.warn(
+                `[TOPIC] Deleted topic detected: ${channel.channel}`
+            );
+
+            console.warn(
+                `[TOPIC] Cleaning channel data: ${channel.channel}`
+            );
+
+            // 2. Reset this channel's database records.
+            db.resetChannelForTopicRecovery(
+                channel.channel,
+                isXpChannel
+            );
+
+            // 3. Reset its persistent initialization state.
+            savePersistentChannelState(
+                channel.channel,
+                {
+                    topic_id: null,
+                    initialized: false
+                }
+            );
+
+            console.log(
+                `[TOPIC] Channel data successfully reset: ${channel.channel}`
+            );
+        }
     }
 
-    // Then check the persistent registry.
-    const persistent = getPersistentChannelState(channel.channel);
+    // 4. Create a replacement Telegram topic.
+    const topicName = formatTopicName(
+        channel.label
+    ).slice(0, 128);
 
-    if (persistent.topic_id) {
-        console.log(
-            `[TOPIC] Reusing saved topic for ${channel.channel}: ${persistent.topic_id}`
-        );
-
-        db.setTopicId(channel.channel, persistent.topic_id);
-
-        return persistent.topic_id;
-    }
-
-    // Only create a topic if we have never saved its ID.
-    const topicName = formatTopicName(channel.label).slice(0, 128);
-
-    console.log(`[TOPIC] Creating new topic: ${topicName}`);
+    console.log(
+        `[TOPIC] Creating replacement topic: ${topicName}`
+    );
 
     const topic = await telegram.createForumTopic(
         chatId,
         topicName
     );
 
-    const topicId = topic.message_thread_id;
+    const newTopicId = topic.message_thread_id;
 
-    db.setTopicId(channel.channel, topicId);
+    if (
+        !Number.isSafeInteger(newTopicId) ||
+        newTopicId <= 0
+    ) {
+        throw new Error(
+            `Invalid topic ID returned for ${channel.channel}`
+        );
+    }
 
-    savePersistentChannelState(channel.channel, {
-        topic_id: topicId
-    });
-
-    console.log(
-        `[TOPIC] Created ${channel.channel}: ${topicId}`
+    // 5. Save the new ID.
+    db.setTopicId(
+        channel.channel,
+        newTopicId
     );
 
-    return topicId;
+    savePersistentChannelState(
+        channel.channel,
+        {
+            topic_id: newTopicId,
+            initialized: false
+        }
+    );
+
+    console.log(
+        `[TOPIC] Replacement created for ${channel.channel}: ${newTopicId}`
+    );
+
+    return newTopicId;
 }

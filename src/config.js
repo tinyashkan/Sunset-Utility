@@ -26,10 +26,10 @@ if (!Number.isSafeInteger(telegramReportChatId)) {
     );
 }
 
-const announcementTopicId = Number(required("ANNOUNCEMENT_TOPIC_ID"));
+const reportTopicId = Number(required("REPORT_TOPIC_ID"));
 
-if (!Number.isSafeInteger(announcementTopicId) || announcementTopicId <= 0) {
-    throw new Error("ANNOUNCEMENT_TOPIC_ID must be a positive Telegram forum topic message_thread_id.");
+if (!Number.isSafeInteger(reportTopicId) || reportTopicId <= 0) {
+    throw new Error("REPORT_TOPIC_ID must be a positive Telegram forum topic message_thread_id.");
 }
 
 const pollInterval = Number(process.env.POLL_INTERVAL_MS || 180000);
@@ -42,8 +42,9 @@ export const config = {
     telegramToken: required("TELEGRAM_BOT_TOKEN"),
     telegramChatId,
     telegramReportChatId,
-    announcementTopicId,
+    reportTopicId,
     sunlogKey: required("SUNLOG_KEY"),
     pollInterval,
+    testingMode: process.env.TESTING_MODE === "true",
     databasePath: process.env.DATABASE_PATH || "./data/bot.sqlite"
 };

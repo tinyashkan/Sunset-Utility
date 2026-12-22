@@ -119,6 +119,66 @@ export async function initializeDatabase() {
             `, [Math.floor(Date.now() / 1000), channel]);
         },
 
+        resetChannelForTopicRecovery(channel, clearXpEntries = false) {
+            let transactionStarted = false;
+            const now = Math.floor(Date.now() / 1000);
+
+            try {
+                database.run("BEGIN TRANSACTION");
+                transactionStarted = true;
+
+                // Delete all processed logs for this channel.
+                database.run(
+                    "DELETE FROM processed_logs WHERE channel = ?",
+                    [channel]
+                );
+
+                // Delete XP history only for the affected XP channel.
+                if (clearXpEntries) {
+                    database.run(
+                        "DELETE FROM xp_entries WHERE source_channel = ?",
+                        [channel]
+                    );
+                }
+
+                // Remove the channel's one-time XP backfill flag.
+                database.run(
+                    "DELETE FROM settings WHERE key = ?",
+                    [`xp_backfill_complete:${channel}`]
+                );
+
+                // Reset channel initialization and Telegram topic.
+                database.run(`
+                    UPDATE channels
+                    SET
+                        topic_id = NULL,
+                        last_ts = NULL,
+                        last_id = NULL,
+                        initialized = 0,
+                        active = 1,
+                        created_at = ?,
+                        updated_at = ?
+                    WHERE channel = ?
+                `, [now, now, channel]);
+
+                database.run("COMMIT");
+                transactionStarted = false;
+
+                saveDatabase();
+
+                console.log(
+                    `[DATABASE] Reset completed for ${channel}`
+                );
+
+            } catch (error) {
+                if (transactionStarted) {
+                    database.run("ROLLBACK");
+                }
+
+                throw error;
+            }
+        },
+
         setCursor(channel, timestamp, logId) {
             execute(`
                 UPDATE channels
