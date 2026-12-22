@@ -2,5 +2,49 @@
   "gang_outcasts_tokenxp": {
     "topic_id": 4961,
     "initialized": true
+  },
+  "gang_outcasts_boss": {
+    "topic_id": 5193,
+    "initialized": true
+  },
+  "gang_outcasts_vehicle": {
+    "topic_id": 5694,
+    "initialized": true
+  },
+  "gang_outcasts_locker1": {
+    "topic_id": 6195,
+    "initialized": true
+  },
+  "gang_outcasts_craft": {
+    "topic_id": 6696,
+    "initialized": true
+  },
+  "gang_outcasts_money": {
+    "topic_id": 7197,
+    "initialized": true
+  },
+  "gang_outcasts_locker2": {
+    "topic_id": 7698,
+    "initialized": true
+  },
+  "gang_outcasts_locker3": {
+    "topic_id": 8199,
+    "initialized": true
+  },
+  "gang_outcasts_customshop": {
+    "topic_id": 8700,
+    "initialized": true
+  },
+  "gang_outcasts_impound": {
+    "topic_id": 9201,
+    "initialized": true
+  },
+  "gang_outcasts_locker4": {
+    "topic_id": 9297,
+    "initialized": true
+  },
+  "gang_outcasts_locker5": {
+    "topic_id": 9798,
+    "initialized": true
   }
 }

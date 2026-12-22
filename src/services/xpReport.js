@@ -1,7 +1,7 @@
 const TEHRAN_OFFSET_MS = 3.5 * 60 * 60 * 1000;
 
 const REPORT_HOUR = 15;
-const REPORT_MINUTE = 30;
+const REPORT_MINUTE = 38;
 const REPORT_SECOND = 0;
 
 const dateFormatter = new Intl.DateTimeFormat(

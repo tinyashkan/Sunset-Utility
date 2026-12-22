@@ -16,6 +16,16 @@ if (!Number.isSafeInteger(telegramChatId)) {
     throw new Error("TELEGRAM_CHAT_ID must be a valid integer.");
 }
 
+const telegramReportChatId = Number(
+    required("TELEGRAM_REPORT_CHAT_ID")
+);
+
+if (!Number.isSafeInteger(telegramReportChatId)) {
+    throw new Error(
+        "TELEGRAM_REPORT_CHAT_ID must be a valid integer."
+    );
+}
+
 const announcementTopicId = Number(required("ANNOUNCEMENT_TOPIC_ID"));
 
 if (!Number.isSafeInteger(announcementTopicId) || announcementTopicId <= 0) {
@@ -31,6 +41,7 @@ if (!Number.isFinite(pollInterval) || pollInterval < 60000) {
 export const config = {
     telegramToken: required("TELEGRAM_BOT_TOKEN"),
     telegramChatId,
+    telegramReportChatId,
     announcementTopicId,
     sunlogKey: required("SUNLOG_KEY"),
     pollInterval,

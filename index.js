@@ -109,7 +109,7 @@ async function main() {
         startDailyXpReport({
             db,
             telegram,
-            chatId: config.telegramChatId,
+            chatId: config.telegramReportChatId,
             announcementTopicId: config.announcementTopicId
         }),
 
@@ -117,7 +117,7 @@ async function main() {
         startWeeklyXpReport({
             db,
             telegram,
-            chatId: config.telegramChatId,
+            chatId: config.telegramReportChatId,
             announcementTopicId: config.announcementTopicId
         })
 
